@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>VSE Stock Trainer — Final</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{--bg:#f5f7fb;--card:#fff;--text:#111;--muted:#475569;--accent:#0f1724}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;padding:0;background:var(--bg);color:var(--text)}
+  header{background:var(--accent);color:#fff;padding:12px 20px;display:flex;justify-content:space-between;align-items:center}
+  header h1{margin:0;font-size:18px}
+  .container{padding:20px;max-width:1200px;margin:20px auto;background:var(--card);border-radius:10px;box-shadow:0 6px 20px rgba(10,20,40,0.06)}
+  input,button,select{padding:10px;border-radius:6px;border:1px solid #cbd5e1;font-size:14px}
+  button{cursor:pointer;background:var(--accent);color:#fff;border:none}
+  .hidden{display:none}
+  .card{padding:12px;border-radius:8px;background:var(--card);box-shadow:0 4px 10px rgba(15,23,42,0.04);margin-bottom:12px}
+  .small{font-size:13px;color:var(--muted)}
+  .danger{color:#dc2626}
+  .search-suggestions{background:var(--card);border:1px solid #e2e8f0;margin-top:6px;max-height:260px;overflow:auto;border-radius:6px;position:absolute;z-index:40;width:calc(100% - 24px)}
+  .suggest-item{padding:8px;cursor:pointer;border-bottom:1px solid #f1f5f9}
+  .suggest-item:hover{background:#f3f7fb}
+  table{width:100%;border-collapse:collapse;margin-top:12px}
+  th,td{text-align:left;padding:8px;border-bottom:1px solid #f1f5f9}
+  footer{text-align:center;padding:16px;color:var(--muted);font-size:13px;margin-top:20px}
+  .theme-toggle{background:#334155;border:none;color:white;padding:8px 10px;border-radius:6px;cursor:pointer}
+  .row{display:flex;gap:12px}
+  .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:100}
+  .modal{background:var(--card);padding:16px;border-radius:8px;width:95%;max-width:900px;max-height:85vh;overflow:auto}
+</style>
+<script src="https://s3.tradingview.com/tv.js"></script>
+</head>
+<body>
+<header>
+<h1>VSE Stock Trainer</h1>
+<button id="themeBtn" class="theme-toggle">Toggle Theme</button>
+</header>
+
+<main class="container">
+  <!-- Common password -->
+  <section id="commonView" class="card">
+    <h2>Enter common password</h2>
+    <input id="commonInput" type="password" placeholder="Enter common password" style="width:100%;margin-bottom:8px">
+    <div style="margin-top:8px">
+      <button id="commonBtn">Continue</button>
+      <span id="commonErr" class="small danger" style="margin-left:12px"></span>
+    </div>
+    <p class="small" style="margin-top:10px">Demo common password: <b>vse2k25</b>. Admin: <b>admin6@vse.com</b></p>
+  </section>
+
+  <!-- Auth -->
+  <section id="authView" class="card hidden">
+    <h2>Login / Register</h2>
+    <input id="nameInput" placeholder="Full name" style="width:100%;margin-bottom:8px">
+    <input id="emailInput" placeholder="Email" style="width:100%;margin-bottom:8px">
+    <input id="passInput" type="password" placeholder="Password" style="width:100%;margin-bottom:8px">
+    <div style="display:flex;gap:8px">
+      <button id="authBtn">Login / Register</button>
+      <button id="adminQuick" style="background:#065f46">Fill Admin</button>
+    </div>
+    <p id="authMsg" class="small" style="margin-top:8px"></p>
+  </section>
+
+  <!-- Dashboard -->
+  <section id="dashView" class="hidden">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div>
+        <h2>Dashboard</h2>
+        <div class="small">User: <b id="labelName"></b> — <span id="labelEmail"></span></div>
+      </div>
+      <div><button id="btnLogout" style="background:#ef4444">Logout</button></div>
+    </div>
+
+    <div class="card" style="position:relative">
+      <input id="searchBox" placeholder="Search company (e.g., Tata)" style="width:100%;padding:10px">
+      <div id="suggestBox" class="search-suggestions hidden"></div>
+    </div>
+
+    <div class="row" style="margin-top:12px">
+      <div style="flex:1">
+        <div id="chartCard" class="card hidden">
+          <h3 id="chartTitle">Select a company</h3>
+          <div id="tradingview_chart" style="height:420px"></div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3>Portfolio</h3>
+          <div class="small">Balance: <b id="balanceDisplay">₹0</b></div>
+          <table id="holdingsTable"><thead><tr><th>Symbol</th><th>Qty</th><th>Avg</th><th>Price</th><th>Value</th><th>Action</th></tr></thead><tbody></tbody></table>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3>Transactions</h3>
+          <table id="txTable"><thead><tr><th>Date</th><th>Type</th><th>Symbol</th><th>Qty</th><th>Price</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+
+      <div style="width:380px">
+        <div id="adminPanel" class="card hidden">
+          <h3>Admin — Leaderboard</h3>
+          <table id="adminTable"><thead><tr><th>#</th><th>Email</th><th>Balance</th><th>Holdings</th><th>Total</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>VSE Stock Trainer — Demo (TradingView + Firebase)</footer>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore.js";
+
+// ---------- Firebase config ----------
+const firebaseConfig = {
+  apiKey: "AIzaSyDr_yQFo5DGNIBpAfOezVYyMd-wtiDwN9c",
+  authDomain: "myweb-cd0a2.firebaseapp.com",
+  projectId: "myweb-cd0a2",
+  storageBucket: "myweb-cd0a2.appspot.com",
+  messagingSenderId: "896802835911",
+  appId: "1:896802835911:web:4eca4c7c6fb7e516fb5de2"
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const COMMON_PASS = "vse2k25";
+const ADMIN_EMAIL = "admin6@vse.com";
+const ADMIN_PASS = "adminvse2k25";
+
+// ---------- DOM ----------
+const commonView = document.getElementById('commonView');
+const commonBtn = document.getElementById('commonBtn');
+const commonInput = document.getElementById('commonInput');
+const commonErr = document.getElementById('commonErr');
+
+const authView = document.getElementById('authView');
+const nameInput = document.getElementById('nameInput');
+const emailInput = document.getElementById('emailInput');
+const passInput = document.getElementById('passInput');
+const authBtn = document.getElementById('authBtn');
+const adminQuick = document.getElementById('adminQuick');
+const authMsg = document.getElementById('authMsg');
+
+const dashView = document.getElementById('dashView');
+const labelName = document.getElementById('labelName');
+const labelEmail = document.getElementById('labelEmail');
+const btnLogout = document.getElementById('btnLogout');
+
+const searchBox = document.getElementById('searchBox');
+const suggestBox = document.getElementById('suggestBox');
+
+const chartCard = document.getElementById('chartCard');
+const chartTitle = document.getElementById('chartTitle');
+
+const balanceDisplay = document.getElementById('balanceDisplay');
+const holdingsTbody = document.querySelector('#holdingsTable tbody');
+const txTbody = document.querySelector('#txTable tbody');
+
+const adminPanel = document.getElementById('adminPanel');
+const adminTbody = document.querySelector('#adminTable tbody');
+
+const themeBtn = document.getElementById('themeBtn');
+
+let currentUser = null;
+let currentEmail = null;
+let displayName = "";
+let userData = {balance:100000, holdings:{}, transactions:[]};
+let tvWidget = null;
+
+// ---------- Theme ----------
+themeBtn.onclick = () => document.body.classList.toggle('dark');
+
+// ---------- Common password ----------
+commonBtn.onclick = ()=>{
+  if(commonInput.value === COMMON_PASS){
+    commonView.classList.add('hidden');
+    authView.classList.remove('hidden');
+  } else {
+    commonErr.textContent = "Wrong password";
+  }
+};
+
+// ---------- Admin quick ----------
+adminQuick.onclick = ()=>{
+  nameInput.value = "Admin";
+  emailInput.value = ADMIN_EMAIL;
+  passInput.value = ADMIN_PASS;
+};
+
+// ---------- Auth ----------
+authBtn.onclick = async()=>{
+  const name = nameInput.value.trim();
+  const email = emailInput.value.trim();
+  const pass = passInput.value;
+  if(!name || !email || !pass){authMsg.textContent="Fill all fields"; return;}
+  authMsg.textContent = "";
+  try{
+    await signInWithEmailAndPassword(auth,email,pass);
+  } catch(e){
+    // auto-register
+    await createUserWithEmailAndPassword(auth,email,pass);
+    await setDoc(doc(db,'users',email),{name:name,balance:100000,holdings:{},transactions:[]});
+  }
+};
+
+// ---------- Auth state ----------
+onAuthStateChanged(auth, async(user)=>{
+  if(user){
+    currentUser = user;
+    currentEmail = user.email;
+    const docSnap = await getDoc(doc(db,'users',currentEmail));
+    if(docSnap.exists()){
+      userData = docSnap.data();
+      displayName = userData.name;
+    } else {
+      userData = {balance:100000, holdings:{}, transactions:[]};
+    }
+    authView.classList.add('hidden');
+    dashView.classList.remove('hidden');
+    labelName.textContent = displayName;
+    labelEmail.textContent = currentEmail;
+    updatePortfolio();
+    if(currentEmail === ADMIN_EMAIL) adminPanel.classList.remove('hidden');
+    loadLeaderboard();
+  } else {
+    dashView.classList.add('hidden');
+    authView.classList.remove('hidden');
+  }
+});
+
+btnLogout.onclick = async()=>await signOut(auth);
+
+// ---------- Stock list (demo NSE top companies + all NSE) ----------
+let nseStocks = [
+  "TCS","RELIANCE","INFY","HDFCBANK","ICICIBANK","LT","AXISBANK","SBIN","HCLTECH","ITC",
+  "TATAMOTORS","MARUTI","WIPRO","BHARTIARTL","BAJFINANCE","KOTAKBANK","ASIANPAINT","SUNPHARMA"
+];
+let stockMap = {}; nseStocks.forEach(s=>stockMap[s]=s);
+
+// ---------- Search bar ----------
+searchBox.addEventListener('input',()=>{
+  const val = searchBox.value.trim().toUpperCase();
+  suggestBox.innerHTML = '';
+  if(!val){suggestBox.classList.add('hidden'); return;}
+  const matches = nseStocks.filter(sym=>sym.startsWith(val)).slice(0,10);
+  matches.forEach(s=>{
+    const div = document.createElement('div');
+    div.textContent = s;
+    div.className = 'suggest-item';
+    div.onclick = ()=>selectStock(s);
+    suggestBox.appendChild(div);
+  });
+  suggestBox.classList.remove('hidden');
+});
+
+// ---------- Select stock ----------
+function selectStock(symbol){
+  searchBox.value = symbol;
+  suggestBox.classList.add('hidden');
+  chartCard.classList.remove('hidden');
+  chartTitle.textContent = symbol;
+
+  if(tvWidget) tvWidget.remove();
+  tvWidget = new TradingView.widget({
+    width: '100%',
+    height: 420,
+    symbol: 'NSE:'+symbol,
+    interval: '3',
+    timezone: 'Asia/Kolkata',
+    theme: 'light',
+    style: '1',
+    locale: 'en',
+    toolbar_bg: '#f1f3f6',
+    enable_publishing: false,
+    hide_top_toolbar: false,
+    allow_symbol_change: true,
+    container_id: 'tradingview_chart'
+  });
+}
+
+// ---------- Portfolio ----------
+function updatePortfolio(){
+  balanceDisplay.textContent = "₹"+userData.balance.toFixed(2);
+  holdingsTbody.innerHTML = '';
+  for(let sym in userData.holdings){
+    let h = userData.holdings[sym];
+    const row = document.createElement('tr');
+    row.innerHTML = `<td>${sym}</td><td>${h.qty}</td><td>${h.avg.toFixed(2)}</td><td>--</td><td>--</td>
+    <td><button onclick="sellStock('${sym}')">Sell</button></td>`;
+    holdingsTbody.appendChild(row);
+  }
+  txTbody.innerHTML='';
+  userData.transactions.forEach(tx=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML=`<td>${tx.date}</td><td>${tx.type}</td><td>${tx.symbol}</td><td>${tx.qty}</td><td>${tx.price}</td>`;
+    txTbody.appendChild(tr);
+  });
+}
+
+// ---------- Sell placeholder ----------
+window.sellStock = function(sym){
+  alert('Sell logic to implement');
+}
+
+// ---------- Admin leaderboard ----------
+async function loadLeaderboard(){
+  if(currentEmail !== ADMIN_EMAIL) return;
+  adminTbody.innerHTML='';
+  const usersSnap = await getDocs(collection(db,'users'));
+  let all = [];
+  usersSnap.forEach(d=>{
+    const u = d.data();
+    const total = u.balance + Object.values(u.holdings||{}).reduce((acc,h)=>acc+h.qty*h.avg,0);
+    all.push({email:d.id,balance:u.balance,holdings:JSON.stringify(u.holdings),total});
+  });
+  all.sort((a,b)=>b.total-a.total);
+  all.forEach((u,i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML=`<td>${i+1}</td><td>${u.email}</td><td>₹${u.balance.toFixed(2)}</td><td>${u.holdings}</td><td>₹${u.total.toFixed(2)}</td>`;
+    adminTbody.appendChild(tr);
+  });
+}
+
+// ---------- Auto-refresh portfolio value every 3s ----------
+setInterval(()=>updatePortfolio(),3000);
+</script>
+</body>
+</html>
